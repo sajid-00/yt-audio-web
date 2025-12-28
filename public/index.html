@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>YouTube Downloader</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+:root {
+  --bg: #0f1115;
+  --card: #161a20;
+  --input: #1e2430;
+  --primary: #151925;
+  --danger: #221414;
+  --text: #e6e6e6;
+  --muted: #9aa4b2;
+  --radius: 14px;
+}
+
+* { box-sizing:border-box; font-family: "Inter", sans-serif; }
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(circle at top, #141824, var(--bg));
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text);
+}
+
+.app {
+  width: 100%;
+  max-width: 520px;
+  background: var(--card);
+  border-radius: var(--radius);
+  padding: 28px;
+  box-shadow:
+    0 20px 60px rgba(0,0,0,.6),
+    inset 0 1px 0 rgba(255,255,255,.02);
+}
+
+.header { text-align:center; margin-bottom:24px; }
+.header h1 { margin:0; font-size:24px; font-weight:600; }
+.header p { margin-top:6px; font-size:14px; color: var(--muted); }
+
+.field { margin-bottom:16px; }
+label { display:block; font-size:13px; color: var(--muted); margin-bottom:6px; }
+
+input, select {
+  width:100%; padding:14px 16px; background: var(--input);
+  border: 1px solid transparent; border-radius: 12px;
+  color: var(--text); font-size:15px; outline:none;
+}
+input:focus, select:focus { border-color: var(--primary); }
+
+.row { display:grid; grid-template-columns: 1fr 1fr; gap:12px; }
+
+.actions { display:flex; gap:12px; margin-top:6px; }
+button {
+  flex:1; padding:14px; border-radius:12px; border:none;
+  font-size:15px; font-weight:600; cursor:pointer;
+  transition: transform .08s ease, opacity .08s ease;
+}
+button:active { transform:scale(.98); }
+button.primary { background: linear-gradient(135deg, var(--primary), #1d2d68); color:#bdafaf; }
+button.cancel { background: linear-gradient(135deg, var(--danger), #693030); color:#e9c8c8; }
+
+.progress-container {
+  width: 100%;
+  height: 8px;
+  background: #1e2430;
+  border-radius: 6px;
+  margin-top: 16px;
+  overflow: hidden;
+  position: relative;
+}
+
+.progress-bar {
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, #363b4b, #6c7ec0, #89a7ff);
+  border-radius: 6px;
+  transition: width 0.2s ease;
+  background-size: 200% 100%;
+  animation: shimmer 1.5s linear infinite;
+}
+
+@keyframes shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+.log {
+  margin-top:12px;
+  background:#0b0e14;
+  border-radius:12px;
+  padding:14px;
+  height:200px;
+  overflow:auto;
+  white-space: pre;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size:13px;
+  line-height:1.45;
+  color:#cfd7ff;
+  box-shadow: inset 0 0 0 1px rgba(255,255,255,.03);
+  scroll-behavior:smooth;
+}
+
+.footer { margin-top:14px; text-align:center; font-size:12px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="header">
+    <h1>YouTube Downloader</h1>
+    <p>Audio & Video • Max 4K</p>
+  </div>
+
+  <div class="field">
+    <label>YouTube URL</label>
+    <input id="url" placeholder="https://youtube.com/watch?v=...">
+  </div>
+
+  <div class="row">
+    <div class="field">
+      <label>Type</label>
+      <select id="type">
+        <option value="audio">Audio</option>
+        <option value="video">Video</option>
+      </select>
+    </div>
+
+    <div class="field">
+      <label>Format</label>
+      <select id="format">
+        <option value="mp3">MP3</option>
+        <option value="m4a">M4A</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="actions">
+    <button class="primary" onclick="startDownload()">Download</button>
+    <button class="cancel" onclick="cancelDownload()">Cancel</button>
+  </div>
+
+  <!-- Animated Progress Bar -->
+  <div class="progress-container">
+    <div class="progress-bar" id="progressBar"></div>
+  </div>
+
+  <div class="log" id="log"></div>
+
+  <div class="footer">
+    s_jid!
+  </div>
+</div>
+
+<script>
+const log = document.getElementById("log");
+const type = document.getElementById("type");
+const format = document.getElementById("format");
+const progressBar = document.getElementById("progressBar");
+let userScrolled = false;
+
+type.onchange = () => {
+  format.innerHTML =
+    type.value === "audio"
+      ? "<option value='mp3'>MP3</option><option value='m4a'>M4A</option>"
+      : "<option value='mp4'>MP4</option><option value='webm'>WebM</option>";
+};
+
+function disableUI(state) {
+  document.querySelectorAll("input, select, button.primary")
+    .forEach(el => el.disabled = state);
+}
+
+// Detect manual vertical scroll only
+log.addEventListener("scroll", () => {
+  const atBottom = log.scrollTop + log.clientHeight >= log.scrollHeight - 5;
+  userScrolled = !atBottom; // stop auto-scroll if user scrolls up
+});
+
+// Smart scroll: vertical only
+function smartScroll() {
+  if (!userScrolled) log.scrollTop = log.scrollHeight;
+}
+
+async function startDownload() {
+  log.textContent = "";
+  progressBar.style.width = "0%";
+  disableUI(true);
+
+  const res = await fetch("/download", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      url: url.value,
+      type: type.value,
+      format: format.value
+    })
+  });
+
+  const reader = res.body.getReader();
+  const decoder = new TextDecoder();
+  let lastProgressLineIndex = -1;
+
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+
+    let text = decoder.decode(value).replace(/\r/g, "\n");
+
+    if (text.includes("__DONE__")) {
+      log.textContent += "\n✅ Download completed\n";
+      progressBar.style.width = "100%";
+      disableUI(false);
+      smartScroll();
+      continue;
+    }
+
+    text.split("\n").forEach(line => {
+      if (!line.trim()) return;
+
+      if (line.startsWith("[download]")) {
+        const lines = log.textContent.split("\n");
+        if (lastProgressLineIndex === -1) {
+          lines.push(line);
+          lastProgressLineIndex = lines.length - 1;
+        } else {
+          lines[lastProgressLineIndex] = line;
+        }
+        log.textContent = lines.join("\n");
+
+        // Update progress bar percentage
+        const match = line.match(/(\d{1,3}\.\d)%/);
+        if (match) progressBar.style.width = match[1] + "%";
+      } else {
+        log.textContent += line + "\n";
+        lastProgressLineIndex = -1;
+      }
+
+      smartScroll();
+    });
+  }
+}
+
+async function cancelDownload() {
+  const res = await fetch("/cancel", { method: "POST" });
+  log.textContent += "\n❌ " + await res.text();
+  progressBar.style.width = "0%";
+  disableUI(false);
+  smartScroll();
+}
+</script>
+</body>
+</html>
